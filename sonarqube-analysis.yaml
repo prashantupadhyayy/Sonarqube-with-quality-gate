@@ -1,0 +1,42 @@
+trigger:
+- main
+
+pool: sonarqube
+
+variables:
+  sonarOrganization: 'globalstatsolutions'      # SonarCloud org key
+  sonarProjectKey: 'solar-system-stock-index-1' # SonarCloud project key
+  sonarProjectName: 'solar-system-stock-index-1'
+
+steps:
+# 1) Prepare Sonar (SonarCloud)
+- task: SonarQubePrepare@5
+  displayName: 'Prepare SonarQube (SonarCloud)'
+  inputs:
+    SonarQube: 'Sonarqube-connection'          # tumhara service connection name
+    scannerMode: 'Other'                       # 👈 IMPORTANT: Maven ke liye 'Other'
+    configMode: 'manual'
+    cliProjectKey: '$(sonarProjectKey)'
+    cliProjectName: '$(sonarProjectName)'
+    extraProperties: |
+      sonar.organization=$(sonarOrganization)
+
+# 2) Maven build + Sonar analysis together
+- task: Maven@3
+  displayName: 'Build Maven Project + Sonar Analysis'
+  inputs:
+    mavenPomFile: 'pom.xml'
+    goals: 'clean verify sonar:sonar'          # 👈 yahi Sonar analysis run karega
+    publishJUnitResults: true
+    javaHomeOption: 'Path'
+    jdkDirectory: '/usr/lib/jvm/java-17-openjdk-amd64'
+    mavenOptions: '-Xmx1024m'
+    sqMavenPluginVersionChoice: 'latest'
+  env:
+    MAVEN_OPTS: '-Xmx1024m'                    # memory tuning
+
+# 3) Publish Quality Gate (optional but useful)
+- task: SonarQubePublish@5
+  displayName: 'Publish Quality Gate Result'
+  inputs:
+    pollingTimeoutSec: '300'

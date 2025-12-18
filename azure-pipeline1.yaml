@@ -1,0 +1,62 @@
+trigger:
+- main
+
+pool: linux-pool
+
+steps:
+# --------------------------------------------------------
+# SONARQUBE FOR JAVA PROJECT
+# --------------------------------------------------------
+
+- task: SonarQubePrepare@5
+  displayName: 'Prepare SonarQube'
+  inputs:
+    SonarQube: 'Sonarqube'
+    scannerMode: 'CLI'
+    configMode: 'manual'
+    cliProjectKey: 'solar-system-stock-index-1'
+    cliProjectName: 'solar-system-stock-index-1'
+    cliSources: 'src'
+    extraProperties: |
+      sonar.java.binaries=target/classes
+
+- task: Maven@3
+  displayName: 'Build Maven Project'
+  inputs:
+    mavenPomFile: 'pom.xml'
+    goals: 'clean package'
+    publishJUnitResults: true
+    javaHomeOption: 'Path'
+    jdkDirectory: '/usr/lib/jvm/java-17-openjdk-amd64'
+    mavenOptions: '-Xmx1024m'
+    sqMavenPluginVersionChoice: 'latest'
+
+- task: SonarQubeAnalyze@5
+  displayName: 'Run SonarQube Analysis'
+
+- task: SonarQubePublish@5
+  displayName: 'Publish Quality Gate Result'
+  inputs:
+    pollingTimeoutSec: '300'
+
+# --------------------------------------------------------
+# SNYK
+# --------------------------------------------------------
+
+- task: SnykSecurityScan@1
+  displayName: 'Snyk Open Source Scan'
+  inputs:
+    serviceConnectionEndpoint: 'Synk'
+    testType: 'app'
+    targetFile: 'pom.xml'
+    monitorWhen: 'always'
+    testWhen: 'always'
+    failOnIssues: false
+
+- task: SnykSecurityScan@1
+  displayName: 'Snyk Code Scan'
+  inputs:
+    serviceConnectionEndpoint: 'Synk'
+    testType: 'code'
+    failOnIssues: false
+

@@ -1,0 +1,111 @@
+trigger:
+  branches:
+    include:
+      - main
+      - feature/*
+      - bugfix/*
+      - hotfix/*
+
+pool:
+  name: sast
+
+variables:
+- group: sonar-token-group   # Your variable group
+
+# ============================================================
+# 1) BUILD STAGE
+# ============================================================
+stages:
+
+- stage: Build
+  displayName: "🔨 Build Stage"
+  condition: succeeded()
+  jobs:
+  - job: MavenBuild
+    displayName: "Compile, Test & Package"
+    steps:
+
+    - script: echo "Branch = $(Build.SourceBranch)"
+      displayName: "Show branch info"
+
+    - task: Maven@3
+      displayName: "Build with Maven (clean verify)"
+      inputs:
+        mavenPomFile: "pom.xml"
+        goals: "clean verify"
+        publishJUnitResults: true
+        javaHomeOption: "Path"
+        jdkDirectory: "/usr/lib/jvm/java-17-openjdk-amd64"
+        mavenOptions: "-Xmx1024m"
+
+    - publish: "$(System.DefaultWorkingDirectory)/target"
+      artifact: build_output
+      condition: succeeded()
+      displayName: "Publish Build Artifacts"
+
+
+# ============================================================
+# 2) SONARCLOUD ANALYSIS
+# ============================================================
+- stage: SonarAnalysis
+  displayName: "🔍 SonarCloud Static Analysis"
+  dependsOn: Build
+  condition: succeeded()
+
+  jobs:
+  - job: SonarScanJob
+    displayName: "Run SonarCloud Scan"
+    steps:
+
+    - download: current
+      artifact: build_output
+      displayName: "Download Build Output"
+
+    - script: |
+        echo "----------------------------------------"
+        echo " Running SonarCloud Scan..."
+        echo "----------------------------------------"
+
+        docker run --rm \
+          -v $(System.DefaultWorkingDirectory)/build_output:/usr/src \
+          -e SONAR_TOKEN=$(SONAR_TOKEN) \
+          sonarsource/sonar-scanner-cli \
+          sonar-scanner \
+            -Dsonar.projectKey=solar-system-stock-index-1 \
+            -Dsonar.organization=globalstatsolutions \
+            -Dsonar.sources=/usr/src \
+            -Dsonar.java.binaries=/usr/src \
+            -Dsonar.coverage.jacoco.xmlReportPaths=/usr/src/site/jacoco/jacoco.xml \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.token=$(SONAR_TOKEN)
+
+      displayName: "Run SonarCloud Scan via Docker"
+      env:
+        SONAR_TOKEN: $(SONAR_TOKEN)
+
+    # ============================================================
+    # QUALITY GATE CHECK
+    # ============================================================
+
+    - script: |
+        echo "----------------------------------------"
+        echo " Checking SonarCloud Quality Gate..."
+        echo "----------------------------------------"
+
+        RESULT=$(curl -s -H "Authorization: Bearer $SONAR_TOKEN" \
+          "https://sonarcloud.io/api/qualitygates/project_status?projectKey=solar-system-stock-index-1")
+
+        STATUS=$(echo $RESULT | jq -r '.projectStatus.status')
+
+        echo "Quality Gate Status → $STATUS"
+
+        if [ "$STATUS" != "OK" ]; then
+          echo "❌ QUALITY GATE FAILED"
+          exit 1
+        else
+          echo "✅ QUALITY GATE PASSED"
+        fi
+
+      displayName: "Quality Gate Validation"
+      env:
+        SONAR_TOKEN: $(SONAR_TOKEN)

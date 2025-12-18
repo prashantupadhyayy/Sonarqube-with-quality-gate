@@ -1,0 +1,92 @@
+trigger:
+- main
+
+pool: sonarqube
+
+steps:
+# --------------------------------------------------------
+# CODEQL
+# --------------------------------------------------------
+# - task: CodeQL3000Init@0
+#   displayName: 'CodeQL Initialize'
+#   inputs:
+#     languages: 'csharp, javascript'   # <-- edit based on your repo
+
+# - task: CodeQL3000Analyze@0
+#   displayName: 'CodeQL Analyze'
+
+# - task: PublishBuildArtifacts@1
+#   displayName: 'Upload CodeQL SARIF'
+#   inputs:
+#     pathToPublish: '$(CodeQL.OutputDirectory)'
+#     artifactName: 'codeql-sarif'
+
+# --------------------------------------------------------
+# SNYK
+# --------------------------------------------------------
+# - task: SnykSecurityScan@1
+#   displayName: 'Snyk Scan'
+#   inputs:
+#     serviceConnectionEndpoint: 'SnykServiceConnection'   # <-- your Snyk connection name
+#     monitorWhen: 'always'
+#     testWhen: 'always'
+#     failOnIssues: false   # change to true if needed
+
+# --------------------------------------------------------
+# SONARQUBE
+# --------------------------------------------------------
+# --------------------------------------------------------
+# SONARQUBE FOR JAVA PROJECT
+# --------------------------------------------------------
+
+- task: SonarQubePrepare@5
+  displayName: 'Prepare SonarQube'
+  inputs:
+    SonarQube: 'Sonarqube-connection'   # your connection name
+    scannerMode: 'CLI'
+    configMode: 'manual'
+    cliProjectKey: 'solar-system-stock-index-1'
+    cliProjectName: 'solar-system-stock-index-1'
+    cliSources: 'src'
+    extraProperties: |
+      sonar.java.binaries=target/classes
+
+# JAVA BUILD STEP (mandatory before sonar)
+- task: Maven@3
+  displayName: 'Build Maven Project'
+  inputs:
+    mavenPomFile: 'pom.xml'
+    goals: 'clean package'
+    publishJUnitResults: true
+    javaHomeOption: 'Path'
+    jdkDirectory: '/usr/lib/jvm/java-17-openjdk-amd64'
+    mavenOptions: '-Xmx1024m'
+    sqMavenPluginVersionChoice: 'latest'
+
+    
+
+# - task: SonarQubeAnalyze@5
+#   displayName: 'Run SonarQube Analysis'
+
+# - task: SonarQubePublish@5
+#   displayName: 'Publish Quality Gate Result'
+#   inputs:
+#     pollingTimeoutSec: '300'
+
+# - task: SnykSecurityScan@1
+#   displayName: 'Snyk Open Source Scan'
+#   inputs:
+#     serviceConnectionEndpoint: 'Synk'
+#     testType: 'app'
+#     targetFile: 'pom.xml'
+#     monitorWhen: 'always'
+#     testWhen: 'always'
+#     failOnIssues: false
+
+# - task: SnykSecurityScan@1
+#   displayName: 'Snyk Code Scan'
+#   inputs:
+#     serviceConnectionEndpoint: 'Synk'
+#     testType: 'code'
+#     failOnIssues: false
+
